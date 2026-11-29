@@ -184,9 +184,8 @@ const staticCacheOptions = {
   lastModified: true,
   setHeaders: (res, filePath) => {
     if (/\.(webp|png|jpe?g|gif|svg|ico|mp4|webm)$/i.test(filePath)) {
-      // Immediate fresh fetch for product media so users never get stale photos
-      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-      res.setHeader('Pragma', 'no-cache');
+      // Shopify-grade static media caching: browser caches for 7 days with background revalidation
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
     } else if (/\.(css|js|woff2?|ttf|eot)$/i.test(filePath)) {
       // 7 days with stale-while-revalidate for stylesheets and scripts
       res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
