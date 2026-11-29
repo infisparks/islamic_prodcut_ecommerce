@@ -8,7 +8,7 @@ const getAdminEmails = () => {
   if (Array.isArray(config.adminEmails) && config.adminEmails.length > 0) {
     return config.adminEmails;
   }
-  return (process.env.ADMIN_EMAILS || 'fatima@gmail.com,fatmaansari027@gmail.com,fatmaansari027+api@gmail.com,mkteams472@gmail.com,admin@fatimacalligrapher.com')
+  return (process.env.ADMIN_EMAILS || 'foaadmin@gmail.com')
     .split(',')
     .map(e => e.trim().toLowerCase())
     .filter(Boolean);

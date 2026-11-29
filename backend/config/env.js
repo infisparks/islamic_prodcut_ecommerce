@@ -13,7 +13,7 @@ const config = {
   paymentMode: process.env.PAYMENT_MODE || 'test',
   shiprocketMode: process.env.SHIPROCKET_MODE || 'test',
   corsOrigin: process.env.CORS_ORIGIN || '*',
-  adminEmails: (process.env.ADMIN_EMAILS || 'fatima@gmail.com,fatmaansari027@gmail.com,fatmaansari027+api@gmail.com,mkteams472@gmail.com,admin@fatimacalligrapher.com')
+  adminEmails: (process.env.ADMIN_EMAILS || 'foaadmin@gmail.com')
     .split(',')
     .map(e => e.trim().toLowerCase())
     .filter(Boolean),

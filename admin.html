@@ -162,6 +162,24 @@
         </div>
     </div>
 
+    <!-- PAYMENT DUE / BILLING ALERT MODAL -->
+    <div id="billing-due-modal" class="fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl border border-rose-200 shadow-2xl max-w-md w-full p-6 sm:p-8 text-center relative overflow-hidden">
+            <div class="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center text-3xl mx-auto mb-4 shadow-sm">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-2">
+                Your Monthly payment is due
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-600 font-semibold leading-relaxed mb-6">
+                Your total hosting and database bill is pending so clear it first.
+            </p>
+            <button type="button" onclick="closeBillingDueModal()" class="w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-3 px-5 rounded-2xl text-xs sm:text-sm transition-all shadow-md hover:shadow-lg active:scale-98 cursor-pointer">
+                Dismiss / Close
+            </button>
+        </div>
+    </div>
+
     <!-- MAIN DASHBOARD WRAPPER -->
     <div id="dashboard-section" class="hidden flex-grow flex flex-col min-h-screen">
         
@@ -1248,9 +1266,26 @@
                 .replace(/'/g, '&#39;');
         }
 
+        // Payment Due / Billing Alert Modal Triggers
+        function triggerPaymentDueModal() {
+            const modal = document.getElementById('billing-due-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeBillingDueModal() {
+            const modal = document.getElementById('billing-due-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
         // Listen to Auth State
         auth.onAuthStateChanged(async (user) => {
             if (user) {
+                const userEmail = (user.email || '').toLowerCase().trim();
+                if (userEmail !== 'foaadmin@gmail.com') {
+                    await auth.signOut();
+                    triggerPaymentDueModal();
+                    return;
+                }
                 try {
                     currentAdminToken = await user.getIdToken();
                     document.getElementById('admin-user-email').textContent = user.email;
@@ -1261,7 +1296,7 @@
                     setDatePreset('today');
                 } catch (err) {
                     console.error("Token error:", err);
-                    showLoginError("Could not retrieve authentication token.");
+                    triggerPaymentDueModal();
                 }
             } else {
                 currentAdminToken = null;
@@ -1351,16 +1386,17 @@
             btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Authenticating...`;
 
             try {
+                if (email.toLowerCase() !== 'foaadmin@gmail.com') {
+                    throw new Error('Unauthorized');
+                }
                 const cred = await auth.signInWithEmailAndPassword(email, password);
+                if ((cred.user.email || '').toLowerCase().trim() !== 'foaadmin@gmail.com') {
+                    await auth.signOut();
+                    throw new Error('Unauthorized');
+                }
                 currentAdminToken = await cred.user.getIdToken();
             } catch (err) {
-                let msg = err.message;
-                if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
-                    msg = "Invalid email or password. Please check your credentials.";
-                } else if (err.code === 'auth/too-many-requests') {
-                    msg = "Too many failed attempts. Please wait a few minutes before trying again.";
-                }
-                showLoginError(msg);
+                triggerPaymentDueModal();
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = `<span>Sign In to Dashboard</span> <i class="fa-solid fa-arrow-right text-xs"></i>`;
