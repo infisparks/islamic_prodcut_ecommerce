@@ -45,7 +45,7 @@ class MetaCapiService {
   async sendEvent({
     eventName,
     eventId = `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-    eventSourceUrl = 'https://mantasha.store',
+    eventSourceUrl = config.appBaseUrl || undefined,
     userData = {},
     customData = {}
   }) {

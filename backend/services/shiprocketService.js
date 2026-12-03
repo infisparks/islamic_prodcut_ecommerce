@@ -328,7 +328,7 @@ const shiprocketService = {
         billing_pincode: order.customer.pincode,
         billing_state: order.customer.state,
         billing_country: 'India',
-        billing_email: order.customer.email || 'customer@fatimacalligrapher.com',
+        billing_email: order.customer.email || `customer@${config.storeEmailDomain}`,
         billing_phone: order.customer.phone,
         shipping_is_billing: true,
         order_items: orderItems,

@@ -272,7 +272,7 @@ async function sendShippingConfirmationWhatsApp(order) {
   const courier = order.shipping?.courierName || (isDelhivery ? 'Delhivery Express' : isEkart ? 'Ekart Logistics' : 'Shiprocket Express Partner');
   const awb = order.shipping?.awb || order.shipping?.subOrderId || order.shipping?.waybill || 'Processing';
   
-  let defaultTrackUrl = 'https://fatimacalligrapher.com';
+  let defaultTrackUrl = config.appBaseUrl || '';
   if (isDelhivery) {
     defaultTrackUrl = awb && awb !== 'Processing' ? `https://www.delhivery.com/track/package/${awb}` : 'https://www.delhivery.com';
   } else if (isEkart) {

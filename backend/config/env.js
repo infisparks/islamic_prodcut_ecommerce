@@ -13,6 +13,8 @@ const config = {
   paymentMode: process.env.PAYMENT_MODE || 'test',
   shiprocketMode: process.env.SHIPROCKET_MODE || 'test',
   corsOrigin: process.env.CORS_ORIGIN || '*',
+  appBaseUrl: (process.env.APP_BASE_URL || '').replace(/\/$/, ''),
+  storeEmailDomain: (process.env.STORE_EMAIL_DOMAIN || 'customer-order.in').trim(),
   adminEmails: (process.env.ADMIN_EMAILS || 'foaadmin@gmail.com')
     .split(',')
     .map(e => e.trim().toLowerCase())

@@ -46,9 +46,16 @@ const cashfreeService = {
     const { baseUrl } = config.cashfree;
     const cleanPhone = String(customer.phone || '').replace(/\D/g, '').slice(-10) || '9999999999';
     const customerName = (customer.name || customer.fullName || 'Customer').trim();
-    const customerEmail = customer.email || `${cleanPhone}@fatimacalligrapher.com`;
+    const customerEmail = customer.email || `${cleanPhone}@${config.storeEmailDomain}`;
 
     const roundedAmount = Math.max(1, parseFloat(Number(amountInRupees).toFixed(2)));
+    const fallbackBaseUrl = config.appBaseUrl;
+    const resolvedReturnUrl = returnUrl || (fallbackBaseUrl ? `${fallbackBaseUrl}/order-status.html?order_id={order_id}` : '');
+    const resolvedNotifyUrl = notifyUrl || (fallbackBaseUrl ? `${fallbackBaseUrl}/api/webhooks/cashfree` : '');
+
+    const orderMeta = {};
+    if (resolvedReturnUrl) orderMeta.return_url = resolvedReturnUrl;
+    if (resolvedNotifyUrl) orderMeta.notify_url = resolvedNotifyUrl;
 
     const payload = {
       order_id: String(internalOrderId),
@@ -60,10 +67,7 @@ const cashfreeService = {
         customer_email: customerEmail,
         customer_phone: cleanPhone
       },
-      order_meta: {
-        return_url: returnUrl || `https://fatimacalligrapher27.com/order-status.html?order_id={order_id}`,
-        notify_url: notifyUrl || `https://fatimacalligrapher27.com/api/webhooks/cashfree`
-      },
+      order_meta: orderMeta,
       order_note: `Order #${internalOrderId} at Fatima Calligrapher`
     };
 

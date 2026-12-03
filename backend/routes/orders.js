@@ -407,11 +407,15 @@ router.post('/create', orderCreateLimiter, validateOrderCreation, async (req, re
       // 2. Handle Cashfree flow (Default Online Gateway)
       if (paymentMethod === 'cashfree') {
         const amountRupees = trustedOrderData.pricing.total;
+        const reqHost = req.get('host');
+        const dynamicBaseUrl = config.appBaseUrl || (req.protocol === 'https' && reqHost ? `https://${reqHost}` : '');
 
         const cfSession = await cashfreeService.createOrder({
           internalOrderId,
           amountInRupees: amountRupees,
-          customer
+          customer,
+          returnUrl: dynamicBaseUrl ? `${dynamicBaseUrl}/order-status.html?order_id={order_id}` : undefined,
+          notifyUrl: dynamicBaseUrl ? `${dynamicBaseUrl}/api/webhooks/cashfree` : undefined
         });
 
         orderRecord.payment = {
@@ -530,7 +534,7 @@ router.post('/create', orderCreateLimiter, validateOrderCreation, async (req, re
         metaCapiService.sendEvent({
           eventName: 'Purchase',
           eventId: `ord_${internalOrderId}`,
-          eventSourceUrl: req.headers.referer || 'https://mantasha.store',
+          eventSourceUrl: req.headers.referer || config.appBaseUrl || undefined,
           userData: {
             name: customer.name,
             phone: customer.phone,

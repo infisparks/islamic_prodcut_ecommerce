@@ -258,6 +258,12 @@
 
                 <!-- Export & Refresh Actions Toolbar -->
                 <div class="flex items-center gap-2 flex-wrap">
+                    <!-- Full Client CRM Master Excel (All Time: Ordered vs Not Ordered) -->
+                    <button id="btn-export-client-crm" onclick="exportFullClientCRM()" class="action-btn px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer" title="Download All-Time Client CRM Excel (Who Ordered, What They Bought, and Who Dropped Off)">
+                        <i class="fa-solid fa-users-viewfinder text-xs"></i>
+                        <span>Full Client CRM (.xlsx)</span>
+                    </button>
+
                     <!-- Excel Export Button -->
                     <button onclick="exportToExcel()" class="action-btn px-3.5 py-2 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200/90 hover:border-emerald-300 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer" title="Export current filtered data to Excel (.xlsx)">
                         <i class="fa-solid fa-file-excel text-emerald-600 text-xs"></i>
@@ -3009,6 +3015,227 @@
 
             const todayStr = new Date().toISOString().slice(0, 10);
             XLSX.writeFile(wb, `Fatima_Calligrapher_Orders_${todayStr}.xlsx`);
+        }
+
+        // ==========================================
+        // FULL CLIENT CRM MASTER EXPORT (ALL-TIME MULTI-SHEET .XLSX)
+        // ==========================================
+        function formatOrderRowForCRM(order, idx, categoryLabel) {
+            const customer = order.customer || order.shippingAddress || {};
+            const shipping = order.shipping || {};
+            const pricing = order.pricing || {};
+            const payment = order.payment || {};
+            const itemsStr = (order.items || [])
+                .map(i => `${i.name || i.variantName || i.title || 'Item'} (Qty: ${i.quantity || i.qty || 1})`)
+                .join(' | ');
+            const totalUnits = (order.items || []).reduce((s, i) => s + (i.quantity || i.qty || 1), 0);
+            const totalAmt = Math.round(pricing.total || (payment.amountPaise ? payment.amountPaise / 100 : 0) || 0);
+            const fullAddress = [
+                customer.addressLine1 || customer.address || '',
+                customer.addressLine2 || ''
+            ].filter(Boolean).join(', ').trim();
+
+            return {
+                'S.No': idx + 1,
+                'Category': categoryLabel,
+                'Order ID': order.orderId || '',
+                'Date (IST)': order.createdAt ? new Date(order.createdAt).toLocaleString('en-IN') : '',
+                'Customer Name': customer.name || customer.fullName || '',
+                'Phone': (customer.phone || order.phone || '').toString(),
+                'Email': customer.email || '',
+                'Full Address': fullAddress,
+                'City': customer.city || '',
+                'State': customer.state || '',
+                'Pincode': customer.pincode || '',
+                'Items': itemsStr || 'No items',
+                'Units': totalUnits,
+                'Total Amount (Rs)': totalAmt,
+                'Payment Mode': (order.paymentMethod || payment.provider || '').toUpperCase(),
+                'Payment Status': (payment.status || '').toUpperCase() || 'PENDING',
+                'Order Status': (order.status || '').toUpperCase() || 'PENDING',
+                'Courier': shipping.courierName || '',
+                'AWB': shipping.awb || shipping.waybill || ''
+            };
+        }
+
+        function appendFormattedSheet(wb, rows, sheetName, emptyHeaders) {
+            const safeRows = rows.length > 0
+                ? rows
+                : [Object.fromEntries(emptyHeaders.map(h => [h, '']))];
+            const ws = XLSX.utils.json_to_sheet(safeRows);
+            const keys = Object.keys(safeRows[0] || {});
+            ws['!cols'] = keys.map(k => {
+                const maxLen = safeRows.reduce((acc, r) => Math.max(acc, String(r[k] ?? '').length), k.length);
+                return { wch: Math.min(Math.max(maxLen + 3, 12), 45) };
+            });
+            XLSX.utils.book_append_sheet(wb, ws, sheetName);
+        }
+
+        async function exportFullClientCRM() {
+            if (!currentAdminToken) {
+                alert("Please sign in as Admin first.");
+                return;
+            }
+            if (typeof XLSX === 'undefined') {
+                alert("Excel library (SheetJS) is still loading or blocked. Please refresh and try again.");
+                return;
+            }
+
+            const btn = document.getElementById('btn-export-client-crm');
+            const originalHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-xs"></i><span>Exporting All Clients...</span>`;
+            }
+
+            try {
+                // Always fetch ALL-TIME orders regardless of current dashboard date filter
+                const res = await fetch('/api/admin/orders?refresh=1', {
+                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                });
+                if (!res.ok) {
+                    throw new Error(`Server returned HTTP ${res.status}`);
+                }
+                const payload = await res.json();
+                const allRecords = Array.isArray(payload.data) ? payload.data : [];
+
+                if (allRecords.length === 0) {
+                    alert("No client records found in database.");
+                    return;
+                }
+
+                // Group by normalized 10-digit phone number
+                const clientMap = new Map();
+                const completedRows = [];
+                const leadRows = [];
+                const rawRows = [];
+
+                // Sort ascending by date first so latest info overwrites older info cleanly
+                const chronological = [...allRecords].sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+
+                chronological.forEach((order, idx) => {
+                    const c = classifyOrder(order);
+                    const customer = order.customer || order.shippingAddress || {};
+                    const rawPhone = String(customer.phone || order.phone || '');
+                    const cleanPhone = rawPhone.replace(/\D/g, '').slice(-10);
+                    const clientKey = cleanPhone.length >= 10 ? cleanPhone : `NO_PHONE_${order.orderId || idx}`;
+
+                    const isOtpDropoff = c.status === 'OTP_NOT_VERIFIED' || c.paymentStatus === 'OTP_NOT_VERIFIED';
+                    const isPlacedCod = c.isCod && !isOtpDropoff && c.status !== 'PENDING';
+                    const isConfirmedOrder = !c.isCancelled && !c.isInFunnel && (c.isOnlinePaid || c.isShipped || c.isDelivered || c.isCodConfirmed || isPlacedCod);
+                    const isIncompleteLead = !c.isCancelled && !isConfirmedOrder;
+
+                    let categoryLabel = 'NOT ORDERED (Lead / Pending)';
+                    if (c.isCancelled) categoryLabel = 'CANCELLED';
+                    else if (isConfirmedOrder) categoryLabel = 'ORDERED (Confirmed)';
+
+                    rawRows.push(formatOrderRowForCRM(order, idx, categoryLabel));
+                    if (isConfirmedOrder) {
+                        completedRows.push(formatOrderRowForCRM(order, completedRows.length, 'ORDERED'));
+                    } else if (isIncompleteLead) {
+                        leadRows.push(formatOrderRowForCRM(order, leadRows.length, 'NOT ORDERED (Lead)'));
+                    }
+
+                    if (!clientMap.has(clientKey)) {
+                        clientMap.set(clientKey, {
+                            phone: cleanPhone.length >= 10 ? cleanPhone : rawPhone,
+                            name: '',
+                            email: '',
+                            address: '',
+                            city: '',
+                            state: '',
+                            pincode: '',
+                            totalAttempts: 0,
+                            confirmedCount: 0,
+                            leadCount: 0,
+                            cancelledCount: 0,
+                            confirmedSpend: 0,
+                            orderedItems: [],
+                            abandonedItems: [],
+                            lastDate: '',
+                            lastStatus: ''
+                        });
+                    }
+
+                    const entry = clientMap.get(clientKey);
+                    const addr = [customer.addressLine1 || customer.address || '', customer.addressLine2 || ''].filter(Boolean).join(', ').trim();
+                    if (customer.name || customer.fullName) entry.name = customer.name || customer.fullName;
+                    if (customer.email && !customer.email.includes('@fatimacalligrapher.com') && !customer.email.includes('@customer-order.in')) entry.email = customer.email;
+                    else if (!entry.email && customer.email) entry.email = customer.email;
+                    if (addr) entry.address = addr;
+                    if (customer.city) entry.city = customer.city;
+                    if (customer.state) entry.state = customer.state;
+                    if (customer.pincode) entry.pincode = customer.pincode;
+
+                    entry.totalAttempts += 1;
+                    entry.lastDate = order.createdAt ? new Date(order.createdAt).toLocaleString('en-IN') : entry.lastDate;
+                    entry.lastStatus = (order.status || 'PENDING').toUpperCase();
+
+                    const orderAmt = Math.round(order.pricing?.total || (order.payment?.amountPaise ? order.payment.amountPaise / 100 : 0) || 0);
+                    const itemNames = (order.items || []).map(i => `${i.name || i.variantName || i.title || 'Item'} x${i.quantity || i.qty || 1}`);
+
+                    if (c.isCancelled) {
+                        entry.cancelledCount += 1;
+                    } else if (isConfirmedOrder) {
+                        entry.confirmedCount += 1;
+                        entry.confirmedSpend += orderAmt;
+                        entry.orderedItems.push(...itemNames);
+                    } else {
+                        entry.leadCount += 1;
+                        entry.abandonedItems.push(...itemNames);
+                    }
+                });
+
+                const clientSummaryRows = Array.from(clientMap.values()).map((client, idx) => {
+                    let outcome = 'NOT ORDERED (Lead / Incomplete)';
+                    if (client.confirmedCount > 0 && client.leadCount > 0) {
+                        outcome = 'RECOVERED (Lead -> Ordered)';
+                    } else if (client.confirmedCount > 0) {
+                        outcome = 'ORDERED (Confirmed)';
+                    } else if (client.cancelledCount > 0 && client.leadCount === 0) {
+                        outcome = 'CANCELLED ONLY';
+                    }
+
+                    return {
+                        'S.No': idx + 1,
+                        'Customer Name': client.name || 'Unknown',
+                        'Phone': client.phone || '',
+                        'Email': client.email || '',
+                        'Order Verdict (Kiya Ya Nahi)': outcome,
+                        'Total Attempts': client.totalAttempts,
+                        'Orders Completed': client.confirmedCount,
+                        'Leads / Incomplete': client.leadCount,
+                        'Cancelled': client.cancelledCount,
+                        'Total Confirmed Spend (Rs)': client.confirmedSpend,
+                        'Products Ordered (Kya Liya)': [...new Set(client.orderedItems)].join(' | ') || '-',
+                        'Products Abandoned (Kya Chhoda)': [...new Set(client.abandonedItems)].join(' | ') || '-',
+                        'Full Address': client.address || '',
+                        'City': client.city || '',
+                        'State': client.state || '',
+                        'Pincode': client.pincode || '',
+                        'Latest Activity': client.lastDate || '',
+                        'Latest Status': client.lastStatus || ''
+                    };
+                });
+
+                const wb = XLSX.utils.book_new();
+                appendFormattedSheet(wb, clientSummaryRows, 'Client Master (Summary)', ['S.No', 'Customer Name', 'Phone', 'Order Verdict (Kiya Ya Nahi)']);
+                appendFormattedSheet(wb, completedRows, 'Ordered (Completed)', Object.keys(rawRows[0] || {}));
+                appendFormattedSheet(wb, leadRows, 'Not Ordered (Leads)', Object.keys(rawRows[0] || {}));
+                appendFormattedSheet(wb, rawRows, 'All Raw Records', Object.keys(rawRows[0] || {}));
+
+                const todayStr = new Date().toISOString().slice(0, 10);
+                XLSX.writeFile(wb, `Fatima_Calligrapher_Full_Client_CRM_${todayStr}.xlsx`);
+                showToast('success', 'Full Client CRM Exported', `${clientSummaryRows.length} unique clients across ${allRecords.length} total records downloaded.`);
+            } catch (err) {
+                console.error('CRM export failed:', err);
+                alert("Could not export Full Client CRM: " + err.message);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = originalHtml;
+                }
+            }
         }
 
         // ==========================================

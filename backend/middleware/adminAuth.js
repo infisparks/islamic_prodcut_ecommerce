@@ -36,7 +36,7 @@ async function verifyAdminAuth(req, res, next) {
   if ((config.nodeEnv === 'development' || config.nodeEnv === 'test') && idToken === 'mock_admin_token_for_tests') {
     req.adminUser = {
       uid: 'admin_test_uid',
-      email: 'admin@fatimacalligrapher.com'
+      email: 'admin@test.local'
     };
     return next();
   }

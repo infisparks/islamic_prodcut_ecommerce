@@ -46,7 +46,7 @@ router.post('/event', async (req, res, next) => {
     const result = await metaCapiService.sendEvent({
       eventName,
       eventId,
-      eventSourceUrl: eventSourceUrl || req.headers.referer || req.headers.origin || 'https://mantasha.store',
+      eventSourceUrl: eventSourceUrl || req.headers.referer || req.headers.origin || config.appBaseUrl || undefined,
       userData: fullUserData,
       customData
     });

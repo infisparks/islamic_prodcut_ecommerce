@@ -8,6 +8,7 @@ const cashfreeService = require('../services/cashfreeService');
 const shiprocketService = require('../services/shiprocketService');
 const whatsappService = require('../services/whatsappService');
 const metaCapiService = require('../services/metaCapiService');
+const config = require('../config/env');
 const { withLock } = require('../utils/idempotency');
 const logger = require('../utils/logger');
 
@@ -107,7 +108,7 @@ router.post(['/razorpay/verify', '/verify'], validatePaymentVerification, async 
       metaCapiService.sendEvent({
         eventName: 'Purchase',
         eventId: `ord_${orderId}`,
-        eventSourceUrl: req.headers.referer || 'https://mantasha.store',
+        eventSourceUrl: req.headers.referer || config.appBaseUrl || undefined,
         userData: {
           name: freshOrder.customer?.name,
           phone: freshOrder.customer?.phone,
